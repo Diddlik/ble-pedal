@@ -34,6 +34,9 @@ public:
     // RTC-Flag: bei dieser Session gab es einen Weckung aus dem Sleep.
     static bool wokeFromSleep() { return _wokeFromSleep; }
 
+    // Menschenlesbarer Aufwachgrund für Boot-Logs und Web-UI.
+    static const char* wakeupReasonString();
+
 private:
     // RTC-Memory überlebt den Deep Sleep (RTC-Domäne bleibt versorgt)
     static RTC_DATA_ATTR bool _wokeFromSleep;

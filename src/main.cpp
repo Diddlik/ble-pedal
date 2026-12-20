@@ -28,11 +28,15 @@
 #include "BluetoothManager.h"
 #include "BatteryManager.h"
 #include "PowerManager.h"
+#include "SettingsManager.h"
+#include "WifiWebManager.h"
 
 static PedalManager     pedal;
 static PairingManager   pairing;
 static BluetoothManager bluetooth;
 static BatteryManager   battery;
+static SettingsManager  settings;
+static WifiWebManager   wifiWeb;
 
 static uint32_t lastActivityMs = 0;
 static bool     keyDownSent    = false;
@@ -99,6 +103,7 @@ void setup() {
 
     // Aufwachen aus Deep Sleep erkennen (RTC-Flag)
     const bool wokeFromSleep = PowerManager::handleWakeFlag();
+    dbg("Aufwachgrund: %s\n", PowerManager::wakeupReasonString());
     if (wokeFromSleep) {
         dbg("Boot nach Energiesparmodus (Deep Sleep).\n");
     } else {
@@ -122,6 +127,7 @@ void setup() {
     }
 
     bluetooth.begin();
+    settings.begin();
     battery.begin();
     battery.update(millis());   // erste Messung sofort, damit der Akkustand
                                 // beim Verbindungsaufbau bereitsteht
@@ -137,10 +143,19 @@ void setup() {
             (int)battery.sensorStatus(), battery.lastStatusRegister());
     }
 
+    // WLAN + Web-UI + OTA nur nach Kaltstart (erste 5 Minuten), nicht nach
+    // dem Aufwachen aus dem Deep Sleep (sonst würde jede Nutzung WLAN wecken).
+    if (!wokeFromSleep) {
+        wifiWeb.begin(settings, bluetooth, battery, millis());
+    }
+
     lastActivityMs = millis();
-    dbg("Gerät \"%s\" bereit. PTT-Taste: %s (Usage 0x%02X).\n",
+    dbg("Gerät \"%s\" bereit. PTT-Taste: %s (Usage 0x%02X). DeepSleep: %s (%lu s). Freier Heap: %u B\n",
         DEVICE_NAME, BluetoothManager::usageToKeyString(bluetooth.pttUsage()).c_str(),
-        (unsigned)bluetooth.pttUsage());
+        (unsigned)bluetooth.pttUsage(),
+        settings.deepSleepEnabled() ? "AN" : "AUS",
+        (unsigned long)settings.deepSleepTimeoutSec(),
+        (unsigned)ESP.getFreeHeap());
 }
 
 void loop() {
@@ -254,18 +269,30 @@ void loop() {
         }
     }
 
+    // ----- WLAN / Web-UI / OTA (nur nach Kaltstart, max. 5 min) -----
+    wifiWeb.update(now);
+    if (wifiWeb.takeJustStopped()) {
+        // Inaktivitätstimer nach WLAN-Abschaltung neu starten, damit das Pedal
+        // nicht sofort in den Deep Sleep fällt.
+        lastActivityMs = now;
+    }
+
     // ----- Energiesparmodus -----
-#if ENABLE_DEEP_SLEEP
-    // Nie im Geste-/Pairing-Modus und nie bei gedrücktem Schalter
-    // (sonst wäre ein zuverlässiges Key Up unmöglich).
-    if (!pairing.gestureInProgress() && !pairing.pairingActive() &&
+    // Nie bei deaktiviertem Deep Sleep, aktivem WLAN/OTA, Geste-/Pairing-Modus
+    // oder gedrücktem Schalter (sonst wäre ein zuverlässiges Key Up unmöglich).
+    if (settings.deepSleepEnabled() &&
+        !wifiWeb.isActive() && !wifiWeb.otaInProgress() &&
+        !pairing.gestureInProgress() && !pairing.pairingActive() &&
         !pedal.isPressed() &&
-        (now - lastActivityMs) >= INACTIVITY_TIMEOUT_MS) {
-        dbg("5 Minuten ohne Betätigung -> Deep Sleep (Weckung: Fußschalter).\n");
+        (now - lastActivityMs) >= settings.deepSleepTimeoutMs()) {
+        dbg("%lu s ohne Betätigung -> Deep Sleep (Weckung: Fußschalter).\n",
+            (unsigned long)settings.deepSleepTimeoutSec());
+        if (bluetooth.isConnected()) {
+            bluetooth.sendNeutral();
+        }
         PowerManager::enterDeepSleep();
         // Kehrt nicht zurück
     }
-#endif
 
     delay(2);
 }

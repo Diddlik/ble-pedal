@@ -332,10 +332,13 @@ bool BluetoothManager::setPttKey(uint8_t usage) {
     }
     _pttUsage = usage;
     nvs_handle_t h;
-    if (nvs_open("pedalcfg", NVS_READWRITE, &h) == ESP_OK) {
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, KEYCFG_NVS_KEY, usage);
         nvs_commit(h);
         nvs_close(h);
+    }
+    if (_keyCfgChar != nullptr) {
+        _keyCfgChar->setValue(std::string(usageToKeyString(_pttUsage).c_str()));
     }
     return true;
 }
@@ -390,11 +393,11 @@ void BluetoothManager::setupKeyConfig() {
         return;
     }
     BLEService* svc = srv->createService(BLEUUID((uint16_t)KEYCFG_SERVICE_UUID));
-    BLECharacteristic* ch = svc->createCharacteristic(
+    _keyCfgChar = svc->createCharacteristic(
         (uint16_t)KEYCFG_CHAR_UUID,
         BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE);
-    ch->setCallbacks(new KeyConfigCallbacks(this));
-    ch->setValue(std::string(usageToKeyString(_pttUsage).c_str()));
+    _keyCfgChar->setCallbacks(new KeyConfigCallbacks(this));
+    _keyCfgChar->setValue(std::string(usageToKeyString(_pttUsage).c_str()));
     svc->start();
     dbg("KeyConfig aktiv: Service 0x%04X, Charakteristik 0x%04X (Read/Write), "
         "aktive Taste: %s.\n",

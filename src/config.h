@@ -47,6 +47,14 @@
 // oder KEY_LEFT_ALT (0x82). 0x00 = keine Kombination.
 #define PTT_MODIFIER            0x00
 
+// ====================== NVS-Speicher ======================
+#define NVS_NAMESPACE           "pedalcfg"
+#define KEYCFG_NVS_KEY          "pttkey"
+#define NVS_KEY_DEEPSLEEP_EN    "ds_en"
+#define NVS_KEY_DEEPSLEEP_SEC   "ds_sec"
+#define NVS_KEY_WIFI_SSID       "wifi_ssid"
+#define NVS_KEY_WIFI_PASS       "wifi_pass"
+
 // ====================== Taste per BLE ändern (ohne Reflash) ======================
 // Die aktive PTT-Taste liegt im NVS (Namespace "pedalcfg", Key KEYCFG_NVS_KEY)
 // und wird bei jedem Boot geladen. Änderung ohne Reflash: BLE-Client verbinden
@@ -57,7 +65,6 @@
 // HID-Usage 0x04-0x77 (der Report-Descriptor deckt diesen Bereich ab).
 #define KEYCFG_SERVICE_UUID     0xFFE1
 #define KEYCFG_CHAR_UUID        0xFFE2
-#define KEYCFG_NVS_KEY          "pttkey"
 
 // ====================== Akku (MAX17048) ======================
 #define BATTERY_UPDATE_INTERVAL_MS 60000 // Messintervall
@@ -68,10 +75,19 @@
 #define BATTERY_VALID_MAX_MV     4350    // keine gültigen Messwerte senden
 
 // ====================== Energiemanagement ======================
-#define INACTIVITY_TIMEOUT_MS   300000   // 5 Minuten ohne Betätigung -> Deep Sleep
-// 1 = Deep Sleep aktiv (siehe README: BLE muss nach dem Wecken neu verbinden).
-// Kopplung ist stabil (Bond gespeichert, Reconnect verifiziert) -> aktiv.
+#define INACTIVITY_TIMEOUT_MS   300000   // Werks-Default: 5 Minuten ohne Betätigung -> Deep Sleep
+// 1 = Werks-Default Deep Sleep aktiv (Laufzeit-Schalter über Web-UI/NVS).
 #define ENABLE_DEEP_SLEEP       1
+#define DEEPSLEEP_MIN_SEC       10
+#define DEEPSLEEP_MAX_SEC       86400
+
+// ====================== WLAN / Web-UI / OTA ======================
+#define WIFI_ACTIVE_DURATION_MS     300000   // Erste 5 Minuten nach dem Einschalten an
+#define WIFI_STA_CONNECT_TIMEOUT_MS 12000    // 12 s STA-Timeout -> Fallback auf AP
+#define WIFI_AP_SSID                "PTT-Pedal"
+#define WIFI_HOSTNAME               "ptt-pedal"
+#define WIFI_TX_POWER               WIFI_POWER_8_5dBm
+#define OTA_PORT                    3232
 
 // ====================== Bluetooth ======================
 // Sendeleistung: bedarfsgerecht. 0 dBm ist für ein Gerät in PC-Nähe

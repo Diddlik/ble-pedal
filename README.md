@@ -3,9 +3,13 @@
 Firmware für ein batterybetriebenes Bluetooth-Fußpedal (Push-to-Talk) auf
 Basis eines **ESP32-C3 Super Mini**. Das Gerät erscheint am PC als
 Bluetooth-HID-Tastatur **"PTT Bluetooth Pedal"** und sendet beim Treten
-die Taste **F13** (Key Down beim Treten, Key Up beim Loslassen). Die Taste
-lässt sich **ohne Reflash per BLE** auf F1–F24 ändern (siehe
-[Taste ändern](#taste-ändern-ohne-reflash-per-BLE)).
+die Taste **F13** (Key Down beim Treten, Key Up beim Loslassen). Taste
+(F1–F24), Deep Sleep (ein/aus + Timeout), Heim-WLAN-Zugangsdaten und
+Firmware-Updates (**WiFi-OTA**) lassen sich bequem über das integrierte
+**WLAN-Web-UI** (in den ersten 5 Minuten nach dem Einschalten aktiv)
+einstellen — oder alternativ weiterhin ohne Reflash per BLE (siehe
+[WLAN, Web-UI & WiFi-OTA](#wlan-web-ui--wifi-ota-erste-5-minuten-nach-dem-einschalten)
+und [Taste ändern](#taste-ändern-ohne-reflash-per-BLE)).
 
 ## Hardware
 
@@ -35,9 +39,10 @@ Pairing-Modus, kurzer Blitz = Verbindung da, periodisches Blinken = Akku
 Voraussetzung: [PlatformIO Core](https://platformio.org/) (`pip install platformio`).
 
 ```bash
-pio run                     # übersetzen
-pio run -t upload           # auf den ESP32-C3 flashen
-pio device monitor          # Serieller Monitor (115200 Baud)
+pio run                                 # übersetzen
+pio run -t upload                       # über USB auf den ESP32-C3 flashen
+pio run -e esp32c3-ptt-pedal-ota -t upload  # per WiFi-OTA flashen (in den ersten 5 Min.)
+pio device monitor                      # Serieller Monitor (115200 Baud)
 ```
 
 **Flashen am Super Mini:** Am USB-C-Port hilft es ggf., die BOOT-Taste
@@ -100,9 +105,41 @@ Hinweise:
 Während der Geste und des Pairing-Modus werden **keine** HID-Tasten
 gesendet. Vorhandene Bonding-Informationen werden niemals gelöscht.
 
+### WLAN, Web-UI & WiFi-OTA (erste 5 Minuten nach dem Einschalten)
+Nach jedem **Kaltstart** (Einschalten/Reset – **nicht** nach dem Aufwachen aus
+dem Deep Sleep) schaltet das Pedal für **5 Minuten** WLAN ein:
+
+1. Sind WLAN-Zugangsdaten gespeichert, verbindet es sich im **STA-Modus** mit
+   dem Heimnetz und ist unter `http://ptt-pedal.local/` bzw. der per DHCP
+   zugewiesenen IP erreichbar.
+2. Sind keine Zugangsdaten gespeichert (oder schlägt der Verbindungsversuch
+   nach 12 s fehl), startet das Pedal einen eigenen Access Point:
+   - **SSID:** `PTT-Pedal` (offen)
+   - **IP / Web-UI:** `http://192.168.4.1/`
+
+Im Web-UI lassen sich folgende Einstellungen dauerhaft im NVS ändern:
+- **PTT-Taste:** `F1`–`F24` (oder benutzerdefinierter HID-Usage `0x04`–`0x77`)
+- **Deep Sleep aktivieren / deaktivieren** („Deep Sleep AUS")
+- **Deep Sleep Timeout** in Sekunden (10–86400 s, Standard 300 s = 5 min)
+- **WLAN-Zugangsdaten** für den STA-Modus (leer lassen = eigener AP)
+
+**Firmware-Update per WiFi-OTA (ohne USB-Kabel):**
+- **Über das Web-UI:** `.pio/build/esp32c3-ptt-pedal/firmware.bin` auswählen
+  und hochladen. Nach erfolgreichem Upload startet das Pedal automatisch neu.
+- **Über PlatformIO (ArduinoOTA, Port 3232):**
+  ```bash
+  pio run -e esp32c3-ptt-pedal-ota -t upload
+  ```
+  (falls mDNS nicht auflöst, `--upload-port <IP>` angeben).
+
+Nach Ablauf der 5 Minuten (sofern kein OTA-Update läuft) wird WLAN automatisch
+abgeschaltet und der Inaktivitätstimer für den Deep Sleep neu gestartet.
+
 ### Energiesparmodus
-Nach **5 Minuten ohne Betätigung** geht das Gerät in Deep Sleep (µA-Bereich).
-Der Fußschalter weckt das Gerät (GPIO5, LOW). Nach dem Aufwachen:
+Nach dem konfigurierten Timeout (Standard **5 Minuten ohne Betätigung**) geht
+das Gerät in Deep Sleep (µA-Bereich), sofern Deep Sleep aktiviert ist und WLAN
+nicht mehr läuft. Der Fußschalter weckt das Gerät (GPIO5, LOW). Nach dem
+Aufwachen:
 - keine Pairing-Geste mehr in dieser Session,
 - BLE startet neu, Windows verbindet automatisch mit dem gespeicherten Bond,
 - war der Schalter beim Wecken/Vorführen schon gedrückt, wird der Druck nach
@@ -119,8 +156,11 @@ ein zuverlässiges Key Up unmöglich).
 | `PTT_KEY` | `KEY_F13` | Werks-Default; die aktive Taste wird per BLE geändert und im NVS gemerkt |
 | `PTT_MODIFIER` | `0x00` | Modifier für Kombinationen, z. B. `KEY_LEFT_CTRL` |
 | `DEVICE_NAME` | `"PTT Bluetooth Pedal"` | BLE-Name |
-| `INACTIVITY_TIMEOUT_MS` | 300000 | Schlafverzögerung |
-| `ENABLE_DEEP_SLEEP` | 1 | Deep Sleep ein/aus |
+| `INACTIVITY_TIMEOUT_MS` | 300000 | Werks-Default Schlafverzögerung (per Web-UI änderbar) |
+| `ENABLE_DEEP_SLEEP` | 1 | Werks-Default Deep Sleep ein/aus (per Web-UI änderbar) |
+| `WIFI_ACTIVE_DURATION_MS` | 300000 | WLAN-Laufzeit nach Kaltstart (5 min) |
+| `WIFI_AP_SSID` | `"PTT-Pedal"` | AP-Name im Fallback-Modus |
+| `WIFI_HOSTNAME` | `"ptt-pedal"` | mDNS- & ArduinoOTA-Hostname |
 | `BLE_TX_POWER` | `ESP_POWER_LEVEL_0DBM` | Sendeleistung |
 | `PIN_STATUS_LED` | `-1` | optionale LED (GPIO4/3 …) |
 
@@ -159,5 +199,7 @@ ptt-bluetooth-pedal/
     ├── PairingManager.*    Geste + Pairing-Modus
     ├── BluetoothManager.*  BLE-HID + Battery Service + Reconnect
     ├── BatteryManager.*    MAX17048 über I²C
-    └── PowerManager.*      Deep Sleep + RTC-Flags
+    ├── PowerManager.*      Deep Sleep + RTC-Flags
+    ├── SettingsManager.*   NVS-Einstellungen (Deep Sleep, WLAN)
+    └── WifiWebManager.*    WLAN (5 min), Web-UI & WiFi-OTA
 ```

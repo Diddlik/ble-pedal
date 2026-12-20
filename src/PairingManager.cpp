@@ -4,7 +4,9 @@ void PairingManager::begin(PedalManager& pedal, uint32_t now, bool skipGesture) 
     _pedal = &pedal;
     _bootMs = now;
     _phase = PairingPhase::NORMAL;
-    _gestureCancelled = false;
+    // Nach Aufwachen aus dem Deep Sleep ist die Pairing-Geste für die gesamte
+    // Session gesperrt (auch bei erneutem Drücken innerhalb des 3-s-Fensters).
+    _gestureCancelled = skipGesture;
     _waitingRelease = false;
     _justEntered = false;
     _justExited = false;

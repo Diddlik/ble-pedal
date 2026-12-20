@@ -80,6 +80,7 @@ private:
     PedalKeyboard _keyboard;
     bool _began = false;
     uint8_t _pttUsage = (uint8_t)(PTT_KEY - 136);  // HID-Usage; Default F13 (0x68)
+    BLECharacteristic* _keyCfgChar = nullptr;
     void setupKeyConfig();   // Service 0xFFE1/0xFFE2 auf dem HID-Server anlegen
 };
 
